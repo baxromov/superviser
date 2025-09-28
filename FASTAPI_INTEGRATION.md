@@ -63,10 +63,24 @@ Then visit `http://localhost:8000/docs` for the interactive API documentation.
 | `/status` | GET | System health and available agents |
 | `/chat` | POST | Send single message to agents |
 | `/conversation` | POST | Conversational chat with context |
+| `/stream/chat` | GET | **🔥 Stream chat responses (SSE)** |
+| `/stream/conversation` | GET | **🔥 Stream conversation responses (SSE)** |
 | `/conversation/{session_id}` | GET | Get conversation history |
 | `/conversation/{session_id}` | DELETE | Clear conversation history |
 | `/health` | GET | Simple health check |
 | `/examples` | GET | Example requests for testing |
+
+### 🚀 Streaming Endpoints (New!)
+
+The streaming endpoints use **Server-Sent Events (SSE)** for real-time responses:
+
+- **`/stream/chat`** - Stream single message responses
+- **`/stream/conversation`** - Stream conversation responses with context
+
+**Example streaming request:**
+```
+GET /stream/chat?message=send hello email to test@example.com&session_id=user123
+```
 
 ## 🔧 Integration Methods
 
@@ -336,4 +350,112 @@ Now your FastAPI app has AI agents that can:
 6. **Monitor agent performance** and usage
 7. **Set appropriate timeout values** for long-running tasks
 
-The multi-agent system is now ready to integrate with any FastAPI project! 🎉
+## 🌊 Streaming Integration
+
+### Method 4: Adding Streaming Support
+
+For real-time chat experiences, use the streaming endpoints:
+
+```python
+from fastapi import FastAPI
+from sse_starlette.sse import EventSourceResponse
+from streaming_api import stream_message, stream_conversation
+
+app = FastAPI()
+
+@app.get("/stream/chat")
+async def stream_chat(message: str, session_id: str = None):
+    """Stream chat responses using Server-Sent Events."""
+    return EventSourceResponse(
+        stream_message(message, session_id),
+        media_type="text/event-stream"
+    )
+
+@app.get("/stream/conversation")
+async def stream_conversation_endpoint(message: str, session_id: str = None):
+    """Stream conversation responses using Server-Sent Events."""
+    return EventSourceResponse(
+        stream_conversation(message, session_id),
+        media_type="text/event-stream"
+    )
+```
+
+### Client-Side Streaming (JavaScript)
+
+```javascript
+// Connect to streaming endpoint
+const eventSource = new EventSource(
+    `/stream/chat?message=${encodeURIComponent(message)}&session_id=${sessionId}`
+);
+
+eventSource.onmessage = function(event) {
+    const data = JSON.parse(event.data);
+
+    switch(data.type) {
+        case 'start':
+            console.log('Agent starting...');
+            break;
+        case 'progress':
+            console.log('Progress:', data.content);
+            break;
+        case 'agent_response':
+            console.log('Agent chunk:', data.content);
+            break;
+        case 'complete':
+            console.log('Final response:', data.content);
+            eventSource.close();
+            break;
+        case 'error':
+            console.error('Error:', data.content);
+            eventSource.close();
+            break;
+    }
+};
+```
+
+### Streaming Response Types
+
+The streaming API sends different event types:
+
+| Type | Description |
+|------|-------------|
+| `start` | Processing begins |
+| `progress` | Status updates |
+| `agent_start` | Agent begins working |
+| `agent_response` | Partial response chunks |
+| `complete` | Final complete response |
+| `error` | Error occurred |
+
+### Testing Streaming
+
+1. **Start the server:**
+   ```bash
+   python fastapi_example.py
+   ```
+
+2. **Open the demo page:**
+   ```bash
+   open streaming_demo.html
+   ```
+
+3. **Test streaming manually:**
+   ```bash
+   curl -N "http://localhost:8000/stream/chat?message=hello&session_id=test"
+   ```
+
+### Requirements for Streaming
+
+Add to your requirements.txt:
+```
+sse-starlette>=1.6.5
+```
+
+### Benefits of Streaming
+
+✅ **Real-time responses** - Users see progress immediately
+✅ **Better UX** - No waiting for long responses
+✅ **Progressive display** - Content appears as it's generated
+✅ **Error handling** - Immediate feedback on issues
+✅ **Connection status** - Know when agents are working
+
+The multi-agent system is now ready to integrate with any FastAPI project with both regular and streaming support! 🎉

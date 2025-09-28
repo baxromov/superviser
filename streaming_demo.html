@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Agent Streaming Chat Demo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .chat-container {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .messages {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            border-radius: 5px;
+        }
+        .user-message {
+            background: #007bff;
+            color: white;
+            margin-left: 20%;
+            text-align: right;
+        }
+        .agent-message {
+            background: #e9ecef;
+            color: #333;
+            margin-right: 20%;
+        }
+        .status-message {
+            background: #fff3cd;
+            color: #856404;
+            font-style: italic;
+            text-align: center;
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .input-container {
+            display: flex;
+            gap: 10px;
+        }
+        #messageInput {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        button {
+            padding: 10px 20px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        .session-info {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #e3f2fd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .streaming-indicator {
+            display: none;
+            color: #007bff;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🤖 Multi-Agent Streaming Chat Demo</h1>
+
+    <div class="chat-container">
+        <div class="session-info">
+            <strong>Session ID:</strong> <span id="sessionId">demo-session-123</span>
+            <button onclick="generateNewSession()">New Session</button>
+        </div>
+
+        <div class="controls">
+            <button onclick="clearMessages()">Clear Chat</button>
+            <button onclick="clearServerSession()">Clear Server Session</button>
+            <label>
+                <input type="checkbox" id="useStreaming" checked> Use Streaming
+            </label>
+        </div>
+
+        <div class="messages" id="messages"></div>
+        <div class="streaming-indicator" id="streamingIndicator">🔄 Agent is responding...</div>
+
+        <div class="input-container">
+            <input
+                type="text"
+                id="messageInput"
+                placeholder="Type your message (e.g., 'send hello email to test@example.com')"
+                onkeypress="handleKeyPress(event)"
+            >
+            <button onclick="sendMessage()" id="sendButton">Send</button>
+        </div>
+    </div>
+
+    <div class="chat-container">
+        <h3>📝 Example Messages:</h3>
+        <ul>
+            <li><button onclick="setMessage('send hello email to test@example.com')">Send Hello Email</button></li>
+            <li><button onclick="setMessage('create an Excel file with sales data')">Create Excel File</button></li>
+            <li><button onclick="setMessage('I need help with my emails')">Email Help</button></li>
+            <li><button onclick="setMessage('make a spreadsheet with customer data')">Customer Spreadsheet</button></li>
+        </ul>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+        let currentSessionId = 'demo-session-123';
+        let isStreaming = false;
+
+        function addMessage(content, type, isStatus = false) {
+            const messages = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+
+            if (isStatus) {
+                messageDiv.className += ' status-message';
+            }
+
+            messageDiv.textContent = content;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function setStreamingIndicator(show) {
+            const indicator = document.getElementById('streamingIndicator');
+            indicator.style.display = show ? 'block' : 'none';
+            isStreaming = show;
+            document.getElementById('sendButton').disabled = show;
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (!message || isStreaming) return;
+
+            addMessage(message, 'user-message');
+            input.value = '';
+
+            const useStreaming = document.getElementById('useStreaming').checked;
+
+            if (useStreaming) {
+                await sendStreamingMessage(message);
+            } else {
+                await sendNormalMessage(message);
+            }
+        }
+
+        async function sendStreamingMessage(message) {
+            setStreamingIndicator(true);
+
+            try {
+                const url = `${API_BASE}/stream/conversation?message=${encodeURIComponent(message)}&session_id=${currentSessionId}`;
+                const eventSource = new EventSource(url);
+
+                let fullResponse = '';
+                let hasStarted = false;
+
+                eventSource.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+
+                        if (data.type === 'start') {
+                            addMessage(data.content, 'agent-message', true);
+                            hasStarted = true;
+                        } else if (data.type === 'progress') {
+                            addMessage(data.content, 'agent-message', true);
+                        } else if (data.type === 'agent_start') {
+                            addMessage(data.content, 'agent-message', true);
+                        } else if (data.type === 'agent_response') {
+                            if (!hasStarted) {
+                                hasStarted = true;
+                            }
+                            fullResponse += data.content + ' ';
+
+                            // Update or create the response message
+                            const messages = document.getElementById('messages');
+                            let responseElement = messages.querySelector('.current-response');
+
+                            if (!responseElement) {
+                                responseElement = document.createElement('div');
+                                responseElement.className = 'message agent-message current-response';
+                                messages.appendChild(responseElement);
+                            }
+
+                            responseElement.textContent = fullResponse.trim();
+                            messages.scrollTop = messages.scrollHeight;
+                        } else if (data.type === 'complete') {
+                            // Remove the streaming response and add the final one
+                            const currentResponse = document.querySelector('.current-response');
+                            if (currentResponse) {
+                                currentResponse.classList.remove('current-response');
+                            }
+
+                            if (!fullResponse.trim()) {
+                                addMessage(data.content, 'agent-message');
+                            }
+
+                            eventSource.close();
+                            setStreamingIndicator(false);
+                        } else if (data.type === 'error') {
+                            addMessage('Error: ' + data.content, 'agent-message', true);
+                            eventSource.close();
+                            setStreamingIndicator(false);
+                        }
+                    } catch (e) {
+                        console.error('Error parsing SSE data:', e);
+                    }
+                };
+
+                eventSource.onerror = function(event) {
+                    console.error('SSE error:', event);
+                    addMessage('Connection error occurred', 'agent-message', true);
+                    eventSource.close();
+                    setStreamingIndicator(false);
+                };
+
+            } catch (error) {
+                console.error('Error:', error);
+                addMessage('Error: ' + error.message, 'agent-message', true);
+                setStreamingIndicator(false);
+            }
+        }
+
+        async function sendNormalMessage(message) {
+            setStreamingIndicator(true);
+
+            try {
+                const response = await fetch(`${API_BASE}/conversation`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        session_id: currentSessionId
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    addMessage(data.response, 'agent-message');
+                } else {
+                    addMessage('Error: ' + (data.error || 'Unknown error'), 'agent-message', true);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                addMessage('Error: ' + error.message, 'agent-message', true);
+            }
+
+            setStreamingIndicator(false);
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function setMessage(message) {
+            document.getElementById('messageInput').value = message;
+        }
+
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+        }
+
+        async function clearServerSession() {
+            try {
+                const response = await fetch(`${API_BASE}/conversation/${currentSessionId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    addMessage('Server session cleared', 'agent-message', true);
+                } else {
+                    addMessage('Failed to clear server session', 'agent-message', true);
+                }
+            } catch (error) {
+                addMessage('Error clearing server session: ' + error.message, 'agent-message', true);
+            }
+        }
+
+        function generateNewSession() {
+            currentSessionId = 'session-' + Date.now();
+            document.getElementById('sessionId').textContent = currentSessionId;
+            clearMessages();
+        }
+
+        // Initial message
+        addMessage('👋 Welcome! Try sending a message to the AI agents. They can help with emails and Excel files.', 'agent-message', true);
+    </script>
+</body>
+</html>

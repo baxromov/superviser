@@ -1,13 +1,14 @@
-"""FastAPI integration example for the multi-agent system."""
+"""FastAPI integration example for the multi-agent system with streaming support."""
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sse_starlette.sse import EventSourceResponse
 import uvicorn
 from typing import Optional
 import logging
 
-# Import our API wrapper
+# Import our API wrappers
 from api import (
     MultiAgentAPI,
     AgentRequest,
@@ -18,6 +19,13 @@ from api import (
     process_message,
     process_conversation,
     get_system_status
+)
+
+# Import streaming API
+from streaming_api import (
+    StreamingMultiAgentAPI,
+    stream_message,
+    stream_conversation
 )
 
 # Initialize FastAPI app
@@ -158,6 +166,31 @@ async def simple_conversation(message: str, session_id: Optional[str] = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# STREAMING ENDPOINTS
+@app.get("/stream/chat")
+async def stream_chat(message: str, session_id: Optional[str] = None):
+    """Stream a chat response using Server-Sent Events."""
+    try:
+        return EventSourceResponse(
+            stream_message(message, session_id),
+            media_type="text/event-stream"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error streaming chat: {str(e)}")
+
+
+@app.get("/stream/conversation")
+async def stream_conversation_endpoint(message: str, session_id: Optional[str] = None):
+    """Stream a conversation response using Server-Sent Events."""
+    try:
+        return EventSourceResponse(
+            stream_conversation(message, session_id),
+            media_type="text/event-stream"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error streaming conversation: {str(e)}")
+
+
 # Example usage endpoints for demonstration
 @app.get("/examples")
 async def get_examples():
@@ -171,6 +204,11 @@ async def get_examples():
                 "session_id": "user123"
             }
         },
+        "streaming_email": {
+            "endpoint": "/stream/chat?message=send hello email to john@example.com&session_id=user123",
+            "method": "GET",
+            "description": "Streaming chat with SSE"
+        },
         "excel_task": {
             "endpoint": "/chat",
             "method": "POST",
@@ -178,6 +216,11 @@ async def get_examples():
                 "message": "create an Excel file with sales data",
                 "session_id": "user123"
             }
+        },
+        "streaming_conversation": {
+            "endpoint": "/stream/conversation?message=I need help with my emails&session_id=user123",
+            "method": "GET",
+            "description": "Streaming conversation with SSE"
         },
         "conversation": {
             "endpoint": "/conversation",
