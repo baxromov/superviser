@@ -105,7 +105,7 @@ def chat_with_agents(message: str, verbose: bool = False) -> str:
 
 
 def interactive_mode(verbose: bool = False):
-    """Start interactive chat mode."""
+    """Start interactive chat mode with conversation context."""
     if verbose:
         logging.getLogger().setLevel(logging.INFO)
 
@@ -114,10 +114,12 @@ def interactive_mode(verbose: bool = False):
     print("Type 'quit', 'exit', or 'q' to exit")
     print("Type 'agents' to list available agents")
     print("Type 'help' for commands")
+    print("Type 'clear' to clear conversation history")
     print("=" * 40)
 
     try:
         system = MultiAgentSystem()
+        conversation_context = []  # Store conversation history
 
         while True:
             try:
@@ -134,15 +136,38 @@ def interactive_mode(verbose: bool = False):
                     list_agents()
                     continue
 
+                if user_input.lower() == 'clear':
+                    conversation_context = []
+                    print("\n🧹 Conversation history cleared!")
+                    continue
+
                 if user_input.lower() == 'help':
                     print("\n🆘 Available commands:")
                     print("  - Type any message to chat with agents")
                     print("  - 'agents' - List available agents")
+                    print("  - 'clear' - Clear conversation history")
                     print("  - 'quit'/'exit'/'q' - Exit interactive mode")
                     continue
 
+                # Add user input to conversation context
+                conversation_context.append(f"User: {user_input}")
+
+                # Create context-aware input for the system
+                if len(conversation_context) > 1:
+                    context_input = f"Previous conversation: {' | '.join(conversation_context[:-1])}\n\nCurrent request: {user_input}"
+                else:
+                    context_input = user_input
+
                 print("\n🤖 Agents working...")
-                response = system.process_request(user_input)
+                response = system.process_request(context_input)
+
+                # Add agent response to conversation context
+                conversation_context.append(f"Agent: {response}")
+
+                # Keep only last 10 exchanges to prevent context from growing too large
+                if len(conversation_context) > 20:
+                    conversation_context = conversation_context[-20:]
+
                 print(f"\n✅ Agents: {response}")
 
             except KeyboardInterrupt:

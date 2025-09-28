@@ -47,7 +47,13 @@ Given the user input, determine which agent should handle the request next. You 
 1. Route to an appropriate agent by name
 2. Return "__end__" if the task is complete or no agent can help
 
-Consider the user's request carefully and route to the most appropriate agent based on their capabilities.
+IMPORTANT RULES:
+- If an agent has already responded and is asking for more information (like confirmation details), and the user's new input provides that information, route back to the same agent
+- If an agent completed a task but is asking for clarification, check if the current user input provides that clarification
+- If the conversation context shows the user is responding to an agent's question, continue with that agent
+- Only end the conversation if the task is truly complete or impossible
+
+Consider the user's request carefully and route to the most appropriate agent based on their capabilities and conversation context.
 
 {{format_instructions}}"""
 

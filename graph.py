@@ -130,8 +130,9 @@ class MultiAgentSystem:
                 "final_answer": ""
             }
 
-            # Run the workflow
-            final_state = self.app.invoke(initial_state)
+            # Run the workflow with recursion limit
+            config = {"recursion_limit": 15}  # Prevent infinite loops
+            final_state = self.app.invoke(initial_state, config=config)
 
             result = final_state.get("final_answer", "No response generated")
             logger.info("✅ Request processed successfully")
