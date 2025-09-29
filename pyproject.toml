@@ -13,4 +13,6 @@ dependencies = [
     "openpyxl>=3.1.0",
     "pydantic>=2.0.0",
     "fastapi>=0.117.1",
+    "sse-starlette>=3.0.2",
+    "uvicorn>=0.37.0",
 ]
